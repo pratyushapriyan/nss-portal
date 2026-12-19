@@ -1,0 +1,205 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NSS Management Portal</title>
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <style>
+        main { max-width: 1000px; margin: 30px auto; padding: 20px; }
+        nav { flex-wrap: wrap; }
+        .message { padding: 12px; border: 1px solid #888; border-radius: 6px; }
+    </style>
+</head>
+<body>
+<main>
+    <nav>
+        <ul>
+            <li><strong>NSS Management Portal</strong></li>
+        </ul>
+        <ul>
+            <li><a href="{{ url_for('list_view') }}">Submissions</a></li>
+            <li><a href="{{ url_for('download_excel') }}">Export Excel</a></li>
+            {% if session.get('role') == 'admin' %}
+            <li><a href="{{ url_for('admin_upload_form') }}">Master Upload</a></li>
+            <li><a href="{{ url_for('users_page') }}">Manage Users</a></li>
+            {% endif %}
+            <li><a href="{{ url_for('logout') }}">Logout</a></li>
+        </ul>
+    </nav>
+
+    <h2>Member Registration</h2>
+    <p>Welcome, {{ session.get('user') }}</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p class="message">{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form action="{{ url_for('submit') }}"
+          method="POST"
+          enctype="multipart/form-data">
+
+        <div class="grid">
+            <label>
+                District
+                <input type="text" name="district"
+                       id="district" list="districts">
+                <datalist id="districts"></datalist>
+            </label>
+
+            <label>
+                Sangha Name
+                <input type="text" name="sangha_name"
+                       id="sangha" list="sanghas">
+                <datalist id="sanghas"></datalist>
+            </label>
+        </div>
+
+        <div class="grid">
+            <label>
+                Gender
+                <select name="gender" id="gender">
+                    <option value="">Select Gender</option>
+                    <option>Male</option>
+                    <option>Female</option>
+                    <option>Other</option>
+                </select>
+            </label>
+
+            <label>
+                Existing Member
+                <select name="member_id" id="member">
+                    <option value="">Select or enter manually</option>
+                </select>
+            </label>
+        </div>
+
+        <input type="hidden" name="name" id="name">
+
+        <label>
+            Member Name / Custom Name
+            <input type="text" name="custom_name" id="custom_name">
+        </label>
+
+        <div class="grid">
+            <label>
+                Age
+                <input type="number" name="age" min="0">
+            </label>
+
+            <label>
+                Phone Number
+                <input type="tel" name="phone" id="phone">
+            </label>
+        </div>
+
+        <label>
+            Occupation
+            <input type="text" name="occupation" id="occupation">
+        </label>
+
+        <div class="grid">
+            <label>
+                Photograph
+                <input type="file" name="photo" accept="image/*">
+            </label>
+
+            <label>
+                Receipt
+                <input type="file" name="receipt" accept="image/*">
+            </label>
+        </div>
+
+        <button type="submit">Save Submission</button>
+    </form>
+</main>
+
+<script>
+const district = document.getElementById("district");
+const sangha = document.getElementById("sangha");
+const gender = document.getElementById("gender");
+const member = document.getElementById("member");
+
+let districts = [];
+let sanghas = [];
+let members = [];
+
+async function loadItems(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Unable to load data");
+    return (await response.json()).items;
+}
+
+function fillList(id, items) {
+    const list = document.getElementById(id);
+    list.replaceChildren();
+    items.forEach(item => {
+        const option = document.createElement("option");
+        option.value = item.name;
+        list.appendChild(option);
+    });
+}
+
+function resetMembers() {
+    members = [];
+    member.replaceChildren(new Option("Select or enter manually", ""));
+    document.getElementById("name").value = "";
+}
+
+async function loadDistricts() {
+    districts = await loadItems("/api/districts");
+    fillList("districts", districts);
+}
+
+async function loadSanghas() {
+    sangha.value = "";
+    sanghas = [];
+    fillList("sanghas", []);
+    resetMembers();
+
+    const selected = districts.find(d => d.name === district.value);
+    if (!selected) return;
+
+    sanghas = await loadItems("/api/sanghas?district_id=" + selected.id);
+    fillList("sanghas", sanghas);
+}
+
+async function loadMembers() {
+    resetMembers();
+
+    const selected = sanghas.find(s => s.name === sangha.value);
+    if (!selected) return;
+
+    const url = "/api/names?sangha_id=" + selected.id
+        + "&gender=" + encodeURIComponent(gender.value);
+
+    members = await loadItems(url);
+
+    members.forEach(m => {
+        member.add(new Option(m.name, m.id));
+    });
+}
+
+member.addEventListener("change", () => {
+    const selected = members.find(m => String(m.id) === member.value);
+    document.getElementById("name").value = selected ? selected.name : "";
+
+    if (selected) {
+        document.getElementById("custom_name").value = "";
+        document.getElementById("phone").value = selected.phone || "";
+        document.getElementById("occupation").value = selected.occupation || "";
+    }
+});
+
+district.addEventListener("change", () => loadSanghas().catch(console.error));
+sangha.addEventListener("change", () => loadMembers().catch(console.error));
+gender.addEventListener("change", () => loadMembers().catch(console.error));
+
+loadDistricts().catch(console.error);
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NSS Submissions</title>
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <style>
+        main { max-width: 1400px; margin: 30px auto; padding: 20px; }
+        .table-wrapper { overflow-x: auto; }
+        img { max-width: 65px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+<main>
+    <nav>
+        <ul>
+            <li><strong>NSS Submissions</strong></li>
+        </ul>
+        <ul>
+            <li><a href="{{ url_for('index') }}">New Submission</a></li>
+            <li><a href="{{ url_for('download_excel') }}">Download Excel</a></li>
+            <li><a href="{{ url_for('logout') }}">Logout</a></li>
+        </ul>
+    </nav>
+
+    <h2>Submitted Member Records</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endwith %}
+
+    <form action="{{ url_for('list_view') }}" method="GET">
+        <div class="grid">
+            <input type="search" name="q" value="{{ q }}"
+                   placeholder="Search member, district, Sangha or phone">
+            <button type="submit">Search</button>
+        </div>
+    </form>
+
+    <p>Total records displayed: {{ rows | length }}</p>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>District</th>
+                    <th>Sangha</th>
+                    <th>Gender</th>
+                    <th>Age</th>
+                    <th>Phone</th>
+                    <th>Occupation</th>
+                    <th>Photo</th>
+                    <th>Receipt</th>
+                    <th>Entered By</th>
+                    <th>Updated By</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in rows %}
+                <tr>
+                    <td>{{ s.id }}</td>
+                    <td>{{ s.name }}</td>
+                    <td>{{ s.district or '-' }}</td>
+                    <td>{{ s.sangha_name or '-' }}</td>
+                    <td>{{ s.gender or '-' }}</td>
+                    <td>{{ s.age if s.age is not none else '-' }}</td>
+                    <td>{{ s.phone or '-' }}</td>
+                    <td>{{ s.occupation or '-' }}</td>
+                    <td>
+                        {% if s.photo_path %}
+                        <a href="/{{ s.photo_path }}" target="_blank" rel="noopener">
+                            <img src="/{{ s.photo_path }}" alt="Photo">
+                        </a>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td>
+                        {% if s.receipt_path %}
+                        <a href="/{{ s.receipt_path }}" target="_blank" rel="noopener">
+                            View
+                        </a>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td>{{ s.entered_by or '-' }}</td>
+                    <td>{{ s.updated_by or '-' }}</td>
+                    <td>
+                        <a href="{{ url_for('edit_submission', submission_id=s.id) }}">
+                            Edit
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="13">No submissions found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</main>
+</body>
+</html>

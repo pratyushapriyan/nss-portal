@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit Submission #{{ s.id }}</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <style>
+    main { max-width: 900px; margin: 2rem auto; }
+    .grid { grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .capture-section { margin-bottom: 1rem; }
+    video { width: 100%; max-width: 400px; border-radius: 8px; display: none; margin-top: .5rem; }
+    .camera-controls button { margin-right: .5rem; }
+    img.thumb { max-height:96px; border-radius:6px; }
+    select.camera-select { display: none; margin-top: .4rem; margin-bottom: .5rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h2>Edit Submission #{{ s.id }}</h2>
+
+    <form action="{{ url_for('edit_submission_post', submission_id=s.id) }}" method="post" enctype="multipart/form-data">
+      <div class="grid">
+        <label>Name<input type="text" name="name" value="{{ s.name }}"></label>
+        <label>Sangha<input type="text" name="sangha_name" value="{{ s.sangha_name or '' }}"></label>
+        <label>District<input type="text" name="district" value="{{ s.district or '' }}"></label>
+        <label>Gender<input type="text" name="gender" value="{{ s.gender or '' }}"></label>
+        <label>Age<input type="number" name="age" value="{{ s.age if s.age is not none else '' }}"></label>
+        <label>Phone<input type="text" name="phone" value="{{ s.phone or '' }}"></label>
+        <label>Occupation<input type="text" name="occupation" value="{{ s.occupation or '' }}"></label>
+
+        <!-- Current Photo -->
+        <label>
+          Current Photo<br>
+          {% if s.photo_path %}
+            <a href="/{{ s.photo_path }}" target="_blank"><img class="thumb" src="/{{ s.photo_path }}" alt="photo"></a>
+          {% else %}
+            <small>None</small>
+          {% endif %}
+        </label>
+
+        <!-- Replace Photo -->
+        <div class="capture-section">
+          <label>Replace Photo</label>
+          <div class="camera-controls">
+            <button type="button" id="photoUploadBtn">Upload from Device</button>
+            <button type="button" id="photoCameraBtn">Use Camera</button>
+          </div>
+          <select id="photoCameraSelect" class="camera-select"></select>
+          <input type="file" name="photo" accept="image/*" style="display:none" id="photoInput">
+          <video id="photoCam" autoplay playsinline></video>
+          <button type="button" id="capturePhotoBtn" style="display:none">📸 Take Photo</button>
+          <button type="button" id="closePhotoCam" style="display:none">✖ Close Camera</button>
+        </div>
+
+        <!-- Current Receipt -->
+        <label>
+          Current Receipt<br>
+          {% if s.receipt_path %}
+            <a href="/{{ s.receipt_path }}" target="_blank"><img class="thumb" src="/{{ s.receipt_path }}" alt="receipt"></a>
+          {% else %}
+            <small>None</small>
+          {% endif %}
+        </label>
+
+        <!-- Replace Receipt -->
+        <div class="capture-section">
+          <label>Replace Receipt</label>
+          <div class="camera-controls">
+            <button type="button" id="receiptUploadBtn">Upload from Device</button>
+            <button type="button" id="receiptCameraBtn">Use Camera</button>
+          </div>
+          <select id="receiptCameraSelect" class="camera-select"></select>
+          <input type="file" name="receipt" accept="image/*" style="display:none" id="receiptInput">
+          <video id="receiptCam" autoplay playsinline></video>
+          <button type="button" id="captureReceiptBtn" style="display:none">📷 Capture Receipt</button>
+          <button type="button" id="closeReceiptCam" style="display:none">✖ Close Camera</button>
+        </div>
+      </div>
+
+      <button type="submit">Save</button>
+      <a role="button" class="secondary" href="{{ url_for('list_view') }}">Cancel</a>
+    </form>
+
+    <script>
+      // --- Enhanced Camera Setup ---
+      async function setupCamera(section) {
+        const video = document.getElementById(section + 'Cam');
+        const captureBtn = document.getElementById('capture' + section.charAt(0).toUpperCase() + section.slice(1) + 'Btn');
+        const closeBtn = document.getElementById('close' + section.charAt(0).toUpperCase() + section.slice(1) + 'Cam');
+        const fileInput = document.getElementById(section + 'Input');
+        const select = document.getElementById(section + 'CameraSelect');
+        let stream = null;
+
+        async function listCameras() {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const cams = devices.filter(d => d.kind === 'videoinput');
+          select.innerHTML = '';
+          for (const cam of cams) {
+            const opt = document.createElement('option');
+            opt.value = cam.deviceId;
+            opt.textContent = cam.label || `Camera ${select.length + 1}`;
+            select.appendChild(opt);
+          }
+          select.style.display = cams.length > 1 ? 'inline-block' : 'none';
+        }
+
+        async function openCamera() {
+          try {
+            await listCameras();
+            if (stream) {
+              stream.getTracks().forEach(t => t.stop());
+              stream = null;
+            }
+            const deviceId = select.value || undefined;
+            const constraints = deviceId ? { video: { deviceId: { exact: deviceId } } } : { video: true };
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = stream;
+            video.style.display = "block";
+            captureBtn.style.display = "inline-block";
+            closeBtn.style.display = "inline-block";
+            select.style.display = "inline-block";
+
+            select.onchange = async () => {
+              if (stream) stream.getTracks().forEach(t => t.stop());
+              const newDeviceId = select.value;
+              stream = await navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: newDeviceId } }
+              });
+              video.srcObject = stream;
+            };
+          } catch (err) {
+            alert("Unable to access camera: " + err.message);
+          }
+        }
+
+        function closeCamera() {
+          if (stream) stream.getTracks().forEach(t => t.stop());
+          video.style.display = "none";
+          captureBtn.style.display = "none";
+          closeBtn.style.display = "none";
+          select.style.display = "none";
+        }
+
+        document.getElementById(section + 'CameraBtn').onclick = openCamera;
+        document.getElementById(section + 'UploadBtn').onclick = () => fileInput.click();
+        closeBtn.onclick = closeCamera;
+
+        // Capture, preview, and confirm
+        captureBtn.onclick = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          canvas.getContext('2d').drawImage(video, 0, 0);
+          canvas.toBlob(blob => {
+            const file = new File([blob], `${section}.jpg`, { type: 'image/jpeg' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            fileInput.files = dt.files;
+
+            // ✅ Live preview
+            const previewId = section + 'Preview';
+            let previewImg = document.getElementById(previewId);
+            if (!previewImg) {
+              previewImg = document.createElement('img');
+              previewImg.id = previewId;
+              previewImg.style.display = 'block';
+              previewImg.style.maxWidth = '200px';
+              previewImg.style.borderRadius = '8px';
+              previewImg.style.marginTop = '0.5rem';
+              fileInput.parentNode.appendChild(previewImg);
+            }
+            previewImg.src = URL.createObjectURL(blob);
+
+            // ✅ Success message
+            const msg = document.createElement('div');
+            msg.textContent = '✅ ' + section.charAt(0).toUpperCase() + section.slice(1) + ' captured successfully!';
+            msg.style.color = '#16a34a';
+            msg.style.marginTop = '0.3rem';
+            fileInput.parentNode.appendChild(msg);
+            setTimeout(() => msg.remove(), 3000);
+
+            closeCamera();
+          }, 'image/jpeg');
+        };
+      }
+
+      setupCamera('photo');
+      setupCamera('receipt');
+    </script>
+  </main>
+</body>
+</html>
